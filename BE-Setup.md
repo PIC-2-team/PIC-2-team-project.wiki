@@ -8,7 +8,7 @@ dependencies {
 }
 ```
 
-> Spring Boot 4.x 사용으로 springdoc 3.x 적용 (Spring Boot 3.x라면 2.6.0 사용)
+> Spring Boot 3.x 사용으로 springdoc 3.x 적용 (Spring Boot 2.x라면 springdoc 2.6.0 사용)
 
 ## 2. `application.yml` 설정
 
