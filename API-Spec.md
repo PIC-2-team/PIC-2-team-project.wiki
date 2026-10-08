@@ -77,6 +77,8 @@
 
 ## DailyRecord (생활기록)
 
+카테고리: `EMOTION` | `SCHEDULE` | `HEALTH` | `OTHER`
+
 | Method | Endpoint | 설명 |
 |--------|----------|------|
 | `GET` | `/api/care-recipients/:id/records` | 기록 목록 (날짜 필터) |
