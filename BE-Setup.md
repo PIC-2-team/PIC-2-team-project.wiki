@@ -4,9 +4,11 @@
 
 ```gradle
 dependencies {
-    implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui:2.6.0'
+    implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui:3.1.0'
 }
 ```
+
+> Spring Boot 4.x 사용으로 springdoc 3.x 적용 (Spring Boot 3.x라면 2.6.0 사용)
 
 ## 2. `application.yml` 설정
 
