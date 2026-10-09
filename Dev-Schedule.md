@@ -71,6 +71,7 @@
 **BE 제안 작업**
 
 - [ ] JWT 로그인 / 회원가입 API (`POST /api/auth/login`, `/api/auth/register`)
+- [ ] 기관 회원가입 시 기관 코드 자동 발급 (`POST /api/auth/register` — 역할 기관일 때 코드 생성)
 - [ ] 구글 OAuth API 연동
 - [ ] 토큰 갱신 API (`POST /api/auth/refresh`)
 - [ ] 돌봄 관계 API — 기관 배정·종료 (`POST/DELETE /api/care-relations`)
