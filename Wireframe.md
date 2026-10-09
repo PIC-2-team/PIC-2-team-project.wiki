@@ -6,13 +6,25 @@
 
 ## 디자인 원칙 (ADR-002 파생)
 
-| 원칙 | 적용 기준 |
-|------|-----------|
-| 버튼 형태 | 모든 CTA는 명확한 사각형 버튼. 텍스트 링크·`>` 단독 사용 금지 |
-| 스크롤 힌트 | 스크롤 필요 화면은 마지막 카드를 절반만 노출 |
-| 뒤로가기 | 하위 화면 헤더 좌측에 항상 노출 |
-| 음성 입력 | 기록 작성에서 텍스트 입력과 동등한 크기로 배치 |
-| 한 화면 한 정보 | 입력·선택이 여러 개이면 스텝 분리 |
+| 원칙 | 적용 기준 | 출처 |
+|------|-----------|------|
+| 버튼 형태 | 모든 CTA는 명확한 사각형 버튼. 텍스트 링크·`>` 단독 사용 금지 | [1] [2] |
+| 스크롤 힌트 | 스크롤 필요 화면은 마지막 카드를 절반만 노출 | [1] [3] |
+| 뒤로가기 | 하위 화면 헤더 좌측에 항상 노출. 파괴적 액션은 2단계 확인 | [2] [3] |
+| 음성 입력 | 기록 작성에서 텍스트 입력과 동등한 크기로 배치 | [4] [5] |
+| 한 화면 한 정보 | 입력·선택이 여러 개이면 스텝 분리 | [2] [3] |
+
+### 출처
+
+| # | 출처 |
+|---|------|
+| [1] | 토스 테크 — [시니어 사용자가 어려워하는 UX 5가지](https://toss.tech/article/senior-usability-research) |
+| [2] | 금융위원회 — [고령자 친화적 모바일 금융앱 구성지침](https://www.fsc.go.kr/no010101/77426) |
+| [3] | AufaitUX — [Elder-Friendly UI: Designing Accessible Digital Interfaces](https://www.aufaitux.com/blog/designing-elder-friendly-ui-interfaces/) |
+| [4] | 더퍼스트미디어 — [5060세대 스마트폰 사용 행태](https://www.thefirstmedia.net/news/articleView.html?idxno=200490) |
+| [5] | 매일일보 — [큰 글씨·간편 결제·음성 검색 단순화](http://www.m-i.kr/news/articleView.html?idxno=1303805) |
+
+> 터치 타겟 최소 44×44px 기준: Apple Human Interface Guidelines · WCAG 2.1 SC 2.5.5
 
 ---
 
