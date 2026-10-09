@@ -1,5 +1,11 @@
 # PIC-2-team-project Wiki
 
+## 기획
+
+- [PRD](PRD) — 서비스 타겟, 핵심 기능, 비기능 요구사항
+- [유저 플로우](User-Flow) — 역할별 플로우 다이어그램
+- [개발 일정 & 마일스톤](Dev-Schedule) — 마일스톤, 역할 분담, BE 구현 우선순위
+
 ## 개발 규칙
 
 - [Git 컨벤션](Git-Convention) — 브랜치 전략, 커밋 메시지, 이슈·PR 작성법
