@@ -16,6 +16,7 @@
 - [시스템 아키텍처](Architecture)
 - [ERD](ERD)
 - [디자인](Design)
+- [와이어프레임](Wireframe) — 22개 화면 ASCII 와이어프레임 (공통·기관·활동 지원사·보호자)
 
 ## API
 
