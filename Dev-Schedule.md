@@ -40,8 +40,8 @@
 **BE 제안 작업**
 
 - [ ] DB 스키마 확정 (당사자·기록·유저 테이블) → ERD Wiki 업데이트
-- [ ] 기록 CRUD API (`POST/GET/PATCH/DELETE /api/records`)
-- [ ] 당사자 프로필 API (`POST/GET /api/persons`)
+- [ ] 기록 CRUD API (`POST/GET/PATCH/DELETE /api/care-recipients/{id}/records`)
+- [ ] 당사자 프로필 API (`POST/GET /api/care-recipients`)
 - [ ] 로컬 실행 가이드 업데이트
 
 **검증 기준**
@@ -77,7 +77,7 @@
 - [ ] 기관 이전 API — 보호자가 입력한 기관 코드로 이전 (`POST /api/care-relations/transfer`)
 - [ ] 권한 검사 — 돌봄 관계 없는 사용자의 접근 차단
 - [ ] 접근 기간 만료 시 자동 권한 회수 로직
-- [ ] 수정 제안 API (`POST /api/records/:id/suggestions`, 보호자 승인/거절) (M7)
+- [ ] 수정 제안 API (`POST /api/care-recipients/{id}/records/{recordId}/suggestions`, 보호자 승인/거절) (M7)
 
 **검증 기준**
 
