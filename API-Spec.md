@@ -1,272 +1,193 @@
 # API 명세서
 
-> 갱신: 2026-10-09
-> 화면 요구 기준: [[User-Flow]], [[Wireframe]], [[PRD]]
-> 공통 응답: [[API-Response-Convention]]
+> 기준: [[PRD]], [[User-Flow]], [[Wireframe]], [[Glossary]], [[ERD]], [[Architecture]], [[Dev-Schedule]]
+> 공통 성공·오류 응답과 페이지 형식: [[API-Response-Convention]]
+> 상태: 팀 검토용 v1 API 계약
 
-이 문서는 화면 흐름에서 필요한 API와 현재 합의된 계약을 연결한다. `확정 계약`은 현재 API Spec에 정의된 경로·필드이고, `초안`은 화면 요구에서 도출했으나 FE·BE가 합의해야 하는 내용이다. 초안은 팀 결정 전 구현 계약으로 사용하지 않는다.
+## 공통 계약
 
-## 공통 규칙
+| 항목 | v1 규칙 |
+|------|---------|
+| 경로·본문 | 기본 경로 `/api`, JSON UTF-8, 업로드는 `multipart/form-data` |
+| 응답 | 성공 `success=true` + `data`(객체·배열·`null`), 오류 `{ "success": false, "error": { "code": "ERROR_CODE", "message": "오류 설명" } }`, 생성 `201`, 그 외 성공 `200` |
+| 인증 | 보호 API는 `Authorization: Bearer {accessToken}`, access token 15분, refresh token 30일·`HttpOnly; Secure; SameSite=None` 쿠키 |
+| 식별자 | 경로 ID는 숫자, 당사자 공개 번호 `P-` + 대문자·숫자 8자, 지원사 공개 번호 `S-` + 대문자·숫자 8자, 기관 코드 `AA-999` |
+| 날짜·목록 | 시각 입력은 시간대 포함 ISO 8601, 응답은 UTC ISO 8601, 날짜는 `YYYY-MM-DD`, 오늘·월별 조회와 배정 기간은 `Asia/Seoul` 기준 |
+| 페이지 | `page` 기본 1, `pageSize` 기본 20·최대 100, 최신순·동률일 때 ID 역순 |
+| 재시도 | 배정·도전행동 기록 요청 생성에 `Idempotency-Key` 필수, 같은 키·본문은 24시간 동안 최초 응답, 같은 키·다른 본문은 `409` |
+| 오류 | 형식 `400`, 인증 `401`, 권한 `403`, 리소스 `404`, 충돌 `409`, 크기 `413`, 파일 형식 `415`, 필드 검증 `422`, 서버 `500` |
 
-- Base path: `/api`; 요청·응답 본문은 JSON이다.
-- 모든 업무 API는 `success/data` 또는 `success/error` envelope를 사용한다.
-- 성공 상태: 조회·수정 `200`, 생성 `201`. 오류 상태: `400`, `401`, `403`, `404`, `422`, `500`.
-- 경로의 `{id}`, `{recordId}`는 숫자 ID다. 응답은 API-Response-Convention의 페이지네이션 형식을 따른다.
-- 날짜·시각은 ISO 8601 형식이다. 날짜 필터는 `YYYY-MM-DD`; 기록 시각은 offset이 포함된 timestamp를 사용한다. 서버의 업무 시간대는 `Asia/Seoul` 기본값이며 운영 시간대 정책은 확인이 필요하다.
-- 현재 M1 프로토타입에는 인증·인가가 연결되지 않았다. 인증 이후 모든 당사자 데이터 조회는 로그인 사용자의 역할과 유효한 돌봄 관계를 기준으로 제한해야 한다.
+### 역할·관계
 
-## 화면과 API 범위
+| 주체 | 열람·작성 | 관리·제한 |
+|------|-----------|-----------|
+| 주 보호자 `GUARDIAN` | 본인 당사자의 기록·돌봄정보 열람·작성·수정·삭제 | 당사자 등록·프로필, 기관 연결·이전, 배정 종료, 세컨드 보호자 지정, 수정 제안 승인 |
+| 세컨드 보호자 | 당사자별 `ACTIVE` 상태에서 기록·돌봄정보 열람·작성·수정·삭제 | 프로필·기관·배정·위임 관계 변경 불가 |
+| 활동 지원사 `SUPPORT_WORKER` | 유효 배정된 당사자 열람·기록 작성, 본인 기록 수정·삭제 | 타인 기록은 수정 제안만 가능 |
+| 기관 `INSTITUTION` | 연결된 당사자 열람·수정 제안·기록 요청·정보 요청 중계 | 소속 지원사·배정 관리, 생활기록 직접 작성 불가 |
 
-| 화면/흐름 | API 범위 | 상태 |
-|-----------|----------|------|
-| 이용 동의 | `POST /auth/consent` | 경로와 본문 확정, 저장 시점·약관 버전 미정 |
-| 역할 선택·가입·로그인 | `POST /auth/login` 등 | login만 정의. 역할별 가입·Google OAuth 계약 미정 |
-| 당사자 등록·목록·상세 | `/care-recipients` | GET 경로만 확정. 등록 필드/관계 초안은 아래 참조 |
-| 홈 | `/users/me`, 당사자 요약, `/records/today` | 오늘 기록 경로 정의. 사용자·당사자·수정 제안 요약 계약 미정 |
-| 생활기록 | `/care-recipients/{id}/records` | 월/일 목록·오늘·생성 정의. 상세·권한별 수정 미정 |
-| 돌봄정보 | `/care-recipients/{id}/care-info` | 조회·수정 경로 정의. 내용 스키마 미정 |
-| 더보기·돌봄 관계 | 프로필·로그아웃·관계 관리 | 사용자 GET/PATCH와 로그아웃만 정의. 기관·대리인 API 미정 |
-| 기관 배정 | 대상자·활동 지원사 고유번호, 시작일 필수·종료일 선택, 배정 알림 | API 미정 |
+- 한 보호자의 복수 당사자 등록, 당사자당 기관 한 곳, 같은 기간 복수 지원사 배정 허용
+- 세컨드 보호자는 주 보호자가 `ACTIVE`로 전환한 동안에만 접근 가능
 
-## Auth
+### 공통 데이터
 
-| Method | Endpoint | 설명 | 명세 상태 |
-|--------|----------|------|-----------|
-| `POST` | `/api/auth/consent` | 이용 동의 제출 | 확정 경로·필드 |
-| `POST` | `/api/auth/login` | 이메일·비밀번호 로그인 | 확정 경로·기본 필드 |
-| `POST` | `/api/auth/logout` | 로그아웃 | 경로만 정의 |
+| 데이터 | 필드·값 |
+|--------|---------|
+| 성별 | `FEMALE`, `MALE`, `NOT_SPECIFIED` |
+| 장애 유형 | `INTELLECTUAL`, `AUTISM`, `OTHER` 복수 선택, `OTHER` 선택 시 `otherDisabilityType` 필수 |
+| 생활기록 분류 | `COMMUNICATION`, `LIFESTYLE`, `MEAL`, `PREFERENCE`, `CHALLENGING_BEHAVIOR`, `HEALTH`, `EMERGENCY`, `OTHER` |
+| 돌봄정보 분류 | `COMMUNICATION`, `PREFERENCE`, `LIFESTYLE`, `HEALTH_MEDICATION`, `PRECAUTION`, `EMERGENCY` |
+| 기록 응답 | `id`, `careRecipientId`, `author`(`id/name/role/publicCode`), `content`, `category`, `recordedAt`, `createdAt`, `updatedAt`, `pinned`, `media[]`(미디어 응답) |
+| 당사자 응답 | `id`, `careRecipientNumber`, `name`, `birthDate`, `gender`, `disabilityTypes`, `otherDisabilityType`, `disabilityGrade`, `latestRecordAt`, `createdAt` |
+| 목록 응답 | `data.items[]`, `data.pagination`(`page/pageSize/totalItems/totalPages`) |
+| 필드 표기 | `필수`는 반드시 전송, `선택`은 생략 가능, 별도 표기가 없는 수정 요청은 명시한 필드 중 하나 이상 전송 |
+| 입력 위치 | 경로 변수는 Endpoint에 표시, `GET`의 입력은 쿼리, `Idempotency-Key`는 헤더, 나머지는 JSON 본문 |
+| nullable 응답 | 사용자 `phone/publicCode/organization`, 당사자 `latestRecordAt/gender/otherDisabilityType/disabilityGrade`, 배정 `endDate/endedAt`, 정보 요청 `reply`, 기록 요청 `completedRecordId`, 돌봄정보 `updatedAt`은 값이 없으면 `null` |
 
-### `POST /api/auth/consent`
+## 인증·내 정보
 
-```json
-{
-  "basicInfo": true,
-  "sensitiveInfo": true,
-  "caregiverShare": true,
-  "marketing": false
-}
-```
+| Method | Endpoint | 입력 | 출력 `data`·권한 |
+|--------|----------|------|------------------|
+| `POST` | `/api/auth/consent` | 필수 `basicInfo=true`, `sensitiveInfo=true`, `caregiverShare=true`, `termsVersion=2026-10-09`<br>선택 `marketing` 기본 `false` | `consentTicket`, 30분 유효·1회 사용, 필수 동의 거부·버전 불일치 `422` |
+| `POST` | `/api/auth/register` | 필수 `name`, `email`, `password`(10~72자), `role`, `consentTicket`<br>지원사 `organizationCode` 필수, 기관 `organizationName` 필수 | `201` 로그인 응답<br>이메일 중복 `409` |
+| `POST` | `/api/auth/google` | 필수 `idToken`<br>신규 가입 시 `role`, `consentTicket`, 역할별 기관 정보 필수 | 기존 계정 `200` 로그인 응답, 신규 계정 `201` 로그인 응답 |
+| `POST` | `/api/auth/login` | 필수 `email`, `password` | 로그인 응답, 인증 실패 `401` |
+| `POST` | `/api/auth/refresh` | refresh 쿠키 | 로그인 응답, 갱신된 refresh 쿠키 |
+| `POST` | `/api/auth/logout` | refresh 쿠키 | `loggedOut=true`, refresh 쿠키 만료 |
+| `POST` | `/api/auth/invitations/accept` | 필수 `invitationToken`, 로그인한 보호자 계정 | `careRecipientId`, `status=READY`, 초대 이메일과 계정 이메일이 달라지면 `403` |
+| `GET` | `/api/users/me` | 없음 | 사용자 응답 |
+| `PATCH` | `/api/users/me` | `name`(1~50자), `phone`(E.164) 중 하나 이상 | 사용자 응답 |
+| `PATCH` | `/api/users/me/password` | 필수 `currentPassword`, `newPassword`(10~72자) | `changed=true`, 이메일 가입 계정만 |
+| `GET` | `/api/users/me/notification-settings` | 없음 | 알림 설정 응답 |
+| `PUT` | `/api/users/me/notification-settings` | 알림 설정 여섯 boolean 모두 필수, 전체 교체 | 알림 설정 응답 |
 
-성공 응답은 `200`과 `{ "success": true, "data": null }`이다. Wireframe상 앞의 세 동의는 필수이고 marketing은 선택이다. 필수 검증과 동의 기록을 사용자 계정에 연결하는 시점, 약관 버전 보관은 확정해야 한다.
+| 응답 | `data` 필드 |
+|------|-------------|
+| 로그인 응답 | `accessToken`, `tokenType=Bearer`, `expiresInSeconds=900`, `user`(`id/name/email/role`), refresh token은 `Set-Cookie` 응답 헤더 |
+| 사용자 응답 | `id`, `name`, `email`, `role`, `phone`, `publicCode`, `organization`(`id/name/organizationCode` 또는 `null`) |
+| 알림 설정 응답 | `recordCreated`, `recordUpdated`, `assignmentChanged`, `suggestionReceived`, `informationRequestReceived`, `recordRequestReceived`, 기본값 모두 `true` |
 
-### `POST /api/auth/login`
+## 당사자·기관·돌봄 관계
 
-요청:
+| Method | Endpoint | 입력 | 출력 `data`·권한 |
+|--------|----------|------|------------------|
+| `GET` | `/api/care-recipients` | 선택 `query`(이름·공개 번호), `page`, `pageSize` | 당사자 응답 목록, 접근 가능한 당사자만 |
+| `POST` | `/api/care-recipients` | 필수 `name`(1~50자), `birthDate`(과거 날짜), `disabilityTypes`(1~3개)<br>선택 `gender`, `disabilityGrade`(최대 20자), `OTHER` 선택 시 `otherDisabilityType`(1~50자) 필수 | `201` 당사자 응답, 주 보호자만 |
+| `GET` | `/api/care-recipients/{careRecipientId}` | 없음 | 당사자 응답 |
+| `PATCH` | `/api/care-recipients/{careRecipientId}` | 당사자 등록 필드 중 하나 이상 | 당사자 응답, 주 보호자만 |
+| `GET` | `/api/organizations/me` | 없음 | `id`, `name`, `organizationCode`, 기관만 |
+| `GET` | `/api/organizations/me/members` | 선택 `query`(이름·공개 번호), `page`, `pageSize` | 회원 응답 목록, 기관만 |
+| `PATCH` | `/api/organizations/me/members/{memberId}` | 필수 `status=ACTIVE` 또는 `INACTIVE` | 회원 응답, 기관만, `INACTIVE`면 진행 중 배정 종료 |
+| `POST` | `/api/organizations/me/recipient-links` | 필수 `careRecipientNumber` | `201` 기관 연결 요청 응답, `status=PENDING`, 기관만, 이미 연결됐으면 `409` |
+| `GET` | `/api/care-recipients/{careRecipientId}/organization-link-requests` | 선택 `status` | 기관 연결 요청 응답 배열, 주 보호자만 |
+| `POST` | `/api/care-recipients/{careRecipientId}/organization-link-requests/{requestId}/accept` | 없음 | 기관 연결 요청 응답, `status=ACCEPTED`, 주 보호자만 |
+| `POST` | `/api/care-recipients/{careRecipientId}/organization-link-requests/{requestId}/reject` | 없음 | 기관 연결 요청 응답, `status=REJECTED`, 주 보호자만 |
+| `POST` | `/api/care-recipients/{careRecipientId}/institution-transfer` | 필수 `organizationCode` | `careRecipientId`, `organization`(`id/name/organizationCode`), 주 보호자만, 기존 배정 종료 |
+| `GET` | `/api/care-recipients/{careRecipientId}/assignments` | 선택 `activeOnly`, `page`, `pageSize` | 배정 응답 목록 |
+| `POST` | `/api/organizations/me/assignments` | 필수 `Idempotency-Key`, `careRecipientId`, `supportWorkerId`, `startDate`<br>선택 `endDate`, `notify` 기본 `true` | `201` 배정 응답, 기관만, 기간 중복 `409` |
+| `PATCH` | `/api/care-assignments/{assignmentId}` | 필수 `endDate`(날짜 또는 `null`) | 배정 응답, 기관만 |
+| `DELETE` | `/api/care-assignments/{assignmentId}` | 없음 | 배정 응답, 기관·주 보호자만, 중복 종료 `409` |
+| `GET` | `/api/care-recipients/{careRecipientId}/secondary-guardian` | 없음 | 세컨드 보호자 응답 또는 `null`, 주 보호자만 |
+| `PUT` | `/api/care-recipients/{careRecipientId}/secondary-guardian` | 필수 `name`, `email`, `phone` | 세컨드 보호자 응답, `status=INVITED`, 주 보호자만 |
+| `PATCH` | `/api/care-recipients/{careRecipientId}/secondary-guardian` | 필수 `active` boolean | 세컨드 보호자 응답, `READY ↔ ACTIVE`, 주 보호자만 |
+| `DELETE` | `/api/care-recipients/{careRecipientId}/secondary-guardian` | 없음 | `revoked=true`, 주 보호자만 |
 
-```json
-{ "email": "user@example.com", "password": "string" }
-```
+| 응답 | `data` 필드 |
+|------|-------------|
+| 회원 응답 | `id`, `name`, `publicCode`, `status`, `assignedRecipientCount` |
+| 기관 연결 요청 응답 | `id`, `careRecipientId`, `organization`(`id/name/organizationCode`), `status` |
+| 배정 응답 | `id`, `careRecipientId`, `supportWorker`(`id/name/publicCode`), `organization`(`id/name/organizationCode`), `startDate`, `endDate`, `endedAt` |
+| 세컨드 보호자 응답 | `name`, `email`, `phone`, `status`(`INVITED/READY/ACTIVE`), `expiresAt` |
+| 기관 연결 상태 | `PENDING`, `ACCEPTED`, `REJECTED` |
 
-성공 응답 `200`:
+- 배정·기관 연결 종료 시 해당 지원사의 당사자 접근 회수
+- 배정·기관 연결 종료 시 미완료 기록 요청 `CANCELLED`
+- 기관 이전 시 미완료 정보 요청 `CLOSED`, 기록 요청 `CANCELLED`
 
-```json
-{
-  "success": true,
-  "data": {
-    "accessToken": "string",
-    "user": { "id": 1, "name": "김OO", "role": "CAREGIVER" }
-  }
-}
-```
+## 생활기록·수정 제안
 
-PRD는 JWT와 Google OAuth를 결정했지만, API의 토큰 전달 위치(Authorization header 또는 cookie), refresh, 만료·회수 정책은 정하지 않았다. User-Flow에는 보호자·활동 지원사·기관별 가입 흐름이 있으나 register endpoint와 역할 값이 없다. 이를 정하기 전 인증을 구현하지 않는다.
+| Method | Endpoint | 입력 | 출력 `data`·권한 |
+|--------|----------|------|------------------|
+| `GET` | `/api/care-recipients/{careRecipientId}/records` | 선택 `date` 또는 `year`+`month`, `page`, `pageSize` | 기록 응답 목록, 삭제 기록 제외, 날짜 필터 동시 사용 불가 |
+| `GET` | `/api/care-recipients/{careRecipientId}/records/today` | 없음 | 오늘 기록 응답 배열 |
+| `POST` | `/api/care-recipients/{careRecipientId}/records` | 필수 `content`(trim 후 1~500자), `category`, `recordedAt`<br>선택 `mediaIds`(최대 5개), `recordRequestId`, `pinned` 기본 `false` | `201` 기록 응답, 보호자·활성 세컨드 보호자·배정 지원사만, `pinned=true`는 보호자·활성 세컨드 보호자만 |
+| `GET` | `/api/care-recipients/{careRecipientId}/records/{recordId}` | 없음 | 기록 응답 |
+| `PATCH` | `/api/care-recipients/{careRecipientId}/records/{recordId}` | `content`, `category`, `recordedAt`, `mediaIds` 중 하나 이상<br>`mediaIds`는 첨부 전체 교체 | 기록 응답, 보호자 또는 배정 중인 작성 지원사만 |
+| `DELETE` | `/api/care-recipients/{careRecipientId}/records/{recordId}` | 없음 | `deletedAt`, `restoreUntil`, 작성자·보호자만 |
+| `POST` | `/api/care-recipients/{careRecipientId}/records/{recordId}/restore` | 없음 | 기록 응답, 삭제 후 30일 이내·삭제 권한자만 |
+| `GET` | `/api/care-recipients/{careRecipientId}/records/{recordId}/revisions` | 선택 `page`, `pageSize` | 수정 이력 응답 목록 |
+| `PATCH` | `/api/care-recipients/{careRecipientId}/records/{recordId}/pin` | 필수 `pinned` boolean | 기록 응답, 보호자·활성 세컨드 보호자만 |
+| `POST` | `/api/care-recipients/{careRecipientId}/records/{recordId}/suggestions` | 필수 `content`, 선택 `category`, `reason` | `201` 수정 제안 응답, `status=PENDING`, 지원사·기관만 |
+| `GET` | `/api/care-recipients/{careRecipientId}/record-suggestions` | 선택 `status` 기본 `PENDING`, `page`, `pageSize` | 수정 제안 응답 목록, 보호자·활성 세컨드 보호자만 |
+| `POST` | `/api/care-recipients/{careRecipientId}/record-suggestions/{suggestionId}/decision` | 필수 `decision=APPROVE` 또는 `REJECT` | 수정 제안 응답, `status=APPROVED/REJECTED`, 원본 변경 시 `409` |
+| `POST` | `/api/care-recipients/{careRecipientId}/records/{recordId}/forward-to-guardian` | 없음 | `recordId`, `forwardedAt`, `notificationId`, 기관만, 도전행동 기록만, 중복 전달 `409` |
 
-## User
+| 응답 | `data` 필드 |
+|------|-------------|
+| 수정 이력 응답 | `revision`, `changedBy`(`id/name/role`), `changedAt`, `content`, `category`, `recordedAt` |
+| 수정 제안 응답 | `id`, `recordId`, `original`(`content/category`), `proposed`(`content/category`), `reason`(없으면 `null`), `suggestedBy`(`id/name/role`), `status`, `createdAt` |
+| 수정 제안 상태 | `PENDING`, `APPROVED`, `REJECTED` |
 
-| Method | Endpoint | 설명 | 명세 상태 |
-|--------|----------|------|-----------|
-| `GET` | `/api/users/me` | 내 프로필 조회 | 확정 경로·응답 예시 |
-| `PATCH` | `/api/users/me` | 프로필 수정 | 경로만 정의; 수정 필드 미정 |
+- `recordRequestId`를 사용한 기록은 해당 당사자·지원사·`OPEN` 요청과 일치하고 `category=CHALLENGING_BEHAVIOR` 필수, 저장 시 요청 `COMPLETED`
+- 수정 제안 승인 시 기록 갱신·수정 이력 추가
+- 도전행동 기록은 생성 즉시 보호자에게 조회 가능, 기관의 전달 호출은 보호자에게 알림 생성
 
-`GET /api/users/me` 성공 응답:
+## 돌봄정보·미디어·AI
 
-```json
-{
-  "success": true,
-  "data": {
-    "id": 1,
-    "name": "김OO",
-    "email": "user@example.com",
-    "role": "CAREGIVER"
-  }
-}
-```
+| Method | Endpoint | 입력 | 출력 `data`·권한 |
+|--------|----------|------|------------------|
+| `GET` | `/api/care-recipients/{careRecipientId}/care-info` | 없음 | `categories[]`(6개 돌봄정보 응답), `pinnedRecords[]`(기록 응답) |
+| `GET` | `/api/care-recipients/{careRecipientId}/care-info/{category}` | 경로 `category` | 돌봄정보 응답 |
+| `PUT` | `/api/care-recipients/{careRecipientId}/care-info/{category}` | 필수 `content`(0~3000자, 빈 문자열로 비우기) | 돌봄정보 응답, 보호자·활성 세컨드 보호자만 |
+| `POST` | `/api/care-recipients/{careRecipientId}/media` | 필수 `file`, JPEG/PNG/WebP/MP4/MP3/M4A/WAV/WebM, 최대 50MB | `201` 미디어 응답, 기록 작성 권한자만 |
+| `GET` | `/api/care-recipients/{careRecipientId}/media/{mediaId}/download-url` | 없음 | `url`, `expiresAt`, 당사자 접근 권한 필요 |
+| `DELETE` | `/api/care-recipients/{careRecipientId}/media/{mediaId}` | 없음 | `deleted=true`, 미연결 파일은 업로더·연결 파일은 기록 수정 권한자만 |
+| `POST` | `/api/ai/record-drafts` | 필수 `careRecipientId`, `inputType=TEXT` + `text`(1~3000자) 또는 `inputType=AUDIO` + `mediaId`(최대 10분) | `transcript`, `content`, `category`, 기록은 생성되지 않음 |
 
-현재 API 예시와 백엔드 enum에는 `CAREGIVER`, `GUARDIAN`이 있으나 User-Flow는 돌봄 보호자, 세컨드 보호자, 활동 지원사, 기관을 구분한다. API role과 계정/관계 모델은 팀 합의 전까지 미확정이다.
+| 응답 | `data` 필드 |
+|------|-------------|
+| 돌봄정보 응답 | `category`, `content`, `updatedAt`, 미작성 내용은 빈 문자열 |
+| 미디어 응답 | `mediaId`, `fileName`, `mediaType`, `sizeBytes` |
 
-## CareRecipient (피돌봄자)
+- 미디어는 같은 당사자의 기록에만 연결 가능, 기록당 최대 5개
+- 다운로드 URL 유효 기간 5분
 
-| Method | Endpoint | 설명 | 명세 상태 |
-|--------|----------|------|-----------|
-| `GET` | `/api/care-recipients` | 로그인 사용자가 담당하는 당사자 목록 | 경로만 확정; 응답 필드·권한 미정 |
-| `GET` | `/api/care-recipients/{id}` | 당사자 상세 | 경로만 확정; 응답 필드·권한 미정 |
-| `POST` | `/api/care-recipients` | 당사자 등록 | Wireframe에서 도출한 초안; 합의 전 |
+## 요청·알림·접근 이력
 
-당사자 등록 화면이 요구하는 필드는 이름, 생년월일, 성별, 복수 장애 유형, 선택 장애 등급이며 당사자 고유번호는 자동 발급된다. 다음 payload의 enum/필수 여부/응답은 초안이다.
+| Method | Endpoint | 입력 | 출력 `data`·권한 |
+|--------|----------|------|------------------|
+| `POST` | `/api/care-recipients/{careRecipientId}/information-requests` | 필수 `message`(1~1000자) | `201` 정보 요청 응답, `status=SUBMITTED`, 배정 지원사만 |
+| `GET` | `/api/information-requests` | 선택 `status`, `page`, `pageSize` | 정보 요청 응답 목록, 요청한 지원사만 |
+| `GET` | `/api/organizations/me/information-requests` | 선택 `status`, `page`, `pageSize` | 정보 요청 응답 목록, 기관만 |
+| `POST` | `/api/organizations/me/information-requests/{requestId}/forward` | 없음 | 정보 요청 응답, `status=FORWARDED`, 기관만 |
+| `GET` | `/api/care-recipients/{careRecipientId}/information-requests` | 선택 `status`, `page`, `pageSize` | 정보 요청 응답 목록, 보호자·활성 세컨드 보호자만 |
+| `POST` | `/api/care-recipients/{careRecipientId}/information-requests/{requestId}/reply` | 필수 `message`(1~1000자) | 정보 요청 응답, `status=ANSWERED`, 보호자·활성 세컨드 보호자만 |
+| `POST` | `/api/organizations/me/information-requests/{requestId}/close` | 없음 | 정보 요청 응답, `status=CLOSED`, 기관만 |
+| `POST` | `/api/care-recipients/{careRecipientId}/record-requests` | 필수 `Idempotency-Key`, `supportWorkerId`<br>선택 `message`(최대 1000자) | `201` 기록 요청 응답, `status=OPEN`, 기관만, 유효 배정이 없으면 `409` |
+| `GET` | `/api/care-recipients/{careRecipientId}/record-requests` | 선택 `status`, `page`, `pageSize` | 기록 요청 응답 목록, 기관만 |
+| `GET` | `/api/record-requests` | 선택 `status`, `page`, `pageSize` | 기록 요청 응답 목록, 수신 지원사만 |
+| `POST` | `/api/record-requests/{requestId}/cancel` | 없음 | 기록 요청 응답, `status=CANCELLED`, 요청 기관만·`OPEN` 상태만 |
+| `GET` | `/api/notifications` | 선택 `read`, `page`, `pageSize` | 알림 응답 목록, 본인만 |
+| `PATCH` | `/api/notifications/{notificationId}` | 필수 `read` boolean | 알림 응답, 본인만 |
+| `GET` | `/api/care-recipients/{careRecipientId}/access-logs` | 선택 `page`, `pageSize` | 접근 이력 응답 목록, 보호자·활성 세컨드 보호자만 |
 
-```json
-// Draft request — enum values and field validation are not agreed
-{
-  "name": "홍길동",
-  "birthDate": "2000-01-01",
-  "gender": "남성",
-  "disabilityTypes": ["지적 장애", "자폐성 장애"],
-  "disabilityGrade": "1급"
-}
-```
+| 응답 | `data` 필드 |
+|------|-------------|
+| 정보 요청 응답 | `id`, `careRecipientId`, `requestedBy`(`id/name/role`), `message`, `status`, `reply`, `createdAt`, `updatedAt` |
+| 기록 요청 응답 | `id`, `careRecipientId`, `supportWorker`(`id/name/publicCode`), `requestedBy`(`id/name/role`), `message`, `status`, `completedRecordId`, `createdAt` |
+| 알림 응답 | `id`, `type`, `message`, `read`, `createdAt` |
+| 접근 이력 응답 | `actor`(`id/name/role`), `action`, `resourceType`, `resourceId`, `occurredAt` |
+| 정보 요청 상태 | `SUBMITTED`, `FORWARDED`, `ANSWERED`, `CLOSED` |
+| 기록 요청 상태 | `OPEN`, `COMPLETED`, `CANCELLED` |
+| 알림 유형 | `RECORD_CREATED`, `RECORD_UPDATED`, `ASSIGNMENT_CHANGED`, `SUGGESTION_RECEIVED`, `SUGGESTION_DECIDED`, `INFORMATION_REQUEST_RECEIVED`, `RECORD_REQUEST_RECEIVED`, `RECORD_FORWARDED`, `ORGANIZATION_LINK_REQUESTED` |
+| 접근 동작 | `READ`, `CREATE`, `UPDATE`, `DELETE` |
 
-고유번호 형식·노출 범위, 복수 당사자 등록 여부, 생성한 보호자와 당사자의 연결 규칙을 정해야 한다. Wireframe 필드를 그대로 DB/API enum으로 간주하지 않는다.
-
-당사자 및 활동 지원사 목록 카드에는 각각 고유번호를 이름과 함께 표시한다. 최신 Wireframe의 `P-0001`, `S-0001`은 설명용 예시이며 실제 번호 형식과 응답 필드명은 확정하지 않았다.
-
-## DailyRecord (생활기록)
-
-### 경로
-
-| Method | Endpoint | 설명 | 명세 상태 |
-|--------|----------|------|-----------|
-| `GET` | `/api/care-recipients/{id}/records` | 날짜 또는 월 기준 목록 | 확정 |
-| `GET` | `/api/care-recipients/{id}/records/today` | 오늘 기록 | 확정 |
-| `POST` | `/api/care-recipients/{id}/records` | 기록 생성 | 확정 |
-| `GET` | `/api/care-recipients/{id}/records/{recordId}` | 상세 조회 | Wireframe 요구, 경로 초안 |
-| `PATCH` | `/api/care-recipients/{id}/records/{recordId}` | 기록 수정 | 경로만 확정; body·권한 미정 |
-| `DELETE` | `/api/care-recipients/{id}/records/{recordId}` | 기록 삭제 | 경로만 확정; 응답·복구 정책 미정 |
-
-### 기록 분류 미결
-
-현재 API Spec과 구현 enum은 `EMOTION`, `SCHEDULE`, `HEALTH`, `OTHER`이다. User-Flow/Wireframe에는 `COMMUNICATION`, `LIFESTYLE`, `MEAL`, `PREFERENCE`, `CHALLENGING_BEHAVIOR`, `HEALTH`, `EMERGENCY`, `OTHER`에 해당하는 기록 흐름이 있고, PRD에는 별도 생활정보 카테고리가 있다. 돌봄정보의 `COMMUNICATION`, `PREFERENCE`, `LIFESTYLE`, `HEALTH_MEDICATION`, `PRECAUTION`, `EMERGENCY`와도 겹친다. 기록 분류와 돌봄정보 분류를 나눌지 통합할지 결정한 뒤 최종 enum을 정한다.
-
-### `GET /api/care-recipients/{id}/records`
-
-Query parameters:
-
-| 이름 | 필수 | 설명 |
-|------|------|------|
-| `date` | 선택 | 특정 날짜, `YYYY-MM-DD` |
-| `year` + `month` | 선택 | 특정 월. 두 값은 함께 전달 |
-| `page` | 선택 | 1부터 시작, 기본값 `1` |
-| `pageSize` | 선택 | 기본값 `20`, 허용 범위 `1`–`100` |
-
-`date`와 `year/month`는 함께 쓸 수 없다. 성공 응답 `200`:
-
-```json
-{
-  "success": true,
-  "data": {
-    "items": [
-      {
-        "id": 1,
-        "content": "조용한 공간에서 안정된 모습을 보였어요.",
-        "category": "EMOTION",
-        "recordedAt": "2026-10-08T14:30:00Z"
-      }
-    ],
-    "pagination": { "page": 1, "pageSize": 20, "totalItems": 5, "totalPages": 1 }
-  }
-}
-```
-
-정렬은 `recordedAt` 내림차순, 시각이 같으면 `id` 내림차순이다. FE 달력은 월별 결과를 날짜별로 묶으므로 필요한 월 전체를 받도록 `pageSize`와 페이지 순회 정책을 맞춰야 한다.
-
-### `GET /api/care-recipients/{id}/records/today`
-
-성공 응답 `200`의 `data`는 기록 배열이다. 날짜 경계는 서버 설정 시간대(`Asia/Seoul` 기본값)를 따른다.
-
-```json
-{
-  "success": true,
-  "data": [
-    { "id": 1, "content": "외출 전에 미리 알려주니 잘 따라왔어요.", "category": "SCHEDULE", "recordedAt": "2026-10-08T14:15:00Z" }
-  ]
-}
-```
-
-### `POST /api/care-recipients/{id}/records`
-
-요청:
-
-```json
-{
-  "content": "외출 전에 미리 알려주니 잘 따라왔어요.",
-  "category": "SCHEDULE",
-  "recordedAt": "2026-10-08T14:15:00Z"
-}
-```
-
-현재 구현 검증: `content`는 공백만 입력할 수 없고 최대 500자, `category`와 `recordedAt`은 필수다. 성공은 `201`과 생성된 기록을 포함한 공통 envelope다. API의 최종 분류 체계가 합의되면 category 값도 갱신한다.
-
-### 상세·수정·삭제·수정 제안
-
-Wireframe은 기록 상세에서 작성자, 첨부, 수정 이력을 표시한다. User-Flow는 본인 기록은 직접 수정·삭제하고, 활동 지원사는 보호자 작성 기록에 수정 제안을 보내 보호자가 승인/거절하도록 한다. 이에 따라:
-
-- 상세 `GET`, PATCH body, DELETE 응답 코드와 soft/hard delete 및 복구 정책을 정한다.
-- 작성자 식별과 권한은 인증·돌봄 관계 모델이 확정된 후 적용한다.
-- 수정 제안은 M7 요구다. 생성·목록·승인/거절 경로, payload, 동시 수정, 알림을 별도 계약으로 정한다.
-- pin, 미디어 첨부, revision 필드는 Wireframe 요구지만 현재 기록 response에는 없다. 저장 방식 및 응답 포함 여부를 정한 뒤 추가한다.
-
-## CareInfo (돌봄정보)
-
-카테고리 초안: `COMMUNICATION` | `PREFERENCE` | `LIFESTYLE` | `HEALTH_MEDICATION` | `PRECAUTION` | `EMERGENCY`.
-
-| Method | Endpoint | 설명 | 명세 상태 |
-|--------|----------|------|-----------|
-| `GET` | `/api/care-recipients/{id}/care-info` | 전체 돌봄정보 | 경로 확정; 배열/빈 카테고리 응답 정의 필요 |
-| `GET` | `/api/care-recipients/{id}/care-info/{category}` | 카테고리별 조회 | 확정 경로·응답 예시 |
-| `PUT` | `/api/care-recipients/{id}/care-info/{category}` | 카테고리별 수정 | 경로만 정의; request body 미정 |
-
-카테고리별 GET 성공 응답 예시:
-
-```json
-{
-  "success": true,
-  "data": {
-    "category": "HEALTH_MEDICATION",
-    "content": {},
-    "updatedAt": "2026-10-08T12:00:00Z"
-  }
-}
-```
-
-Wireframe은 돌봄정보 상단에 pin된 생활기록도 표시한다. 이를 CareInfo 데이터에 복제할지 pin된 record를 함께 반환할지 결정해야 한다. `content` 내부 스키마는 카테고리별 예시와 입력 규칙이 합의될 때 확정한다.
-
-## 후속 화면 흐름 — API 미정
-
-아래는 User-Flow/Wireframe 요구이며 현재 API 경로로 확정하지 않았다. Dev-Schedule에 제안 경로가 있어도 이 문서의 기존 `/care-recipients/{id}/records` 계약과 충돌하면 FE·BE 합의가 우선이다.
-
-| 기능 | 요구 동작 | 결정할 계약 |
-|------|----------|-------------|
-| 기관/활동 지원사 가입 | 기관 코드 검증, 소속 등록, 기관 코드 발급 | register/OAuth endpoint, 역할 값, 코드 만료·중복 정책 |
-| 식별번호 표시 | 당사자 `P-...`, 활동 지원사 `S-...` 번호를 각 목록 카드에 표시 | 번호 형식·발급 주체·조회 응답 필드 |
-| 돌봄 관계 관리 | 기관 배정, 시작일 필수·종료일 선택, 즉시 종료, 기관 이전 | 관계 모델, endpoint, 상태 전이, 권한·이력 |
-| 기관 배정 알림 | 배정 완료 시 활동 지원사·보호자에게 알림 (Wireframe 기본 체크) | 수신자, 선택 저장, 실패·재시도 정책 |
-| 도전행동 기록 요청 | 당사자를 선택하고 그 당사자에게 배정된 활동 지원사를 수신자로 지정; 메시지는 선택 | 수신자 결정 시점, 본문 제약, 상태·알림 endpoint |
-| 세컨드 보호자 | 이름·연락처 등록/수정/해제, 부재 시 권한 이전 | 계정 여부, 연락처 검증, 위임 발동 방식 |
-| 추가 정보 요청 | 활동 지원사가 기관에 요청을 전달하고 보호자에게 중계 | 요청 상태, 대상·열람 권한, 알림 |
-| 알림 | 새 기록, 배정, 수정 제안 및 검토 결과 알림 | 전달 채널, 구독, 재시도와 개인정보 노출 |
-| 미디어 업로드 | 사진·영상·음성 첨부와 열람 | multipart/presigned URL, 저장소, 크기·형식·보존 |
-| AI 기록 정리 | 텍스트/음성을 정리·분류하고 사용자가 확인 후 저장 | 요청·응답, 공급자, 동의·민감정보 처리, 실패 처리 |
-| 접근 이력 | 누가 언제 어떤 정보를 열람/수정했는지 확인 | 기록 범위, 조회 API, 보존 기간 (PRD Should) |
-
-## 문서 불일치와 합의 항목
-
-1. 기록 분류와 돌봄정보 분류를 구분하고 최종 enum을 정한다.
-2. User-Flow의 보호자·세컨드 보호자·활동 지원사·기관과 현재 `CAREGIVER`/`GUARDIAN` role의 매핑을 정한다.
-3. 당사자 등록의 필드 형식, 장애 유형 enum, 고유번호 생성/노출, 등록자 관계를 정한다.
-4. 기록 상세, 수정·삭제 payload/응답, 수정 이력 및 M7 제안 API를 정한다.
-5. care-info category별 body, pin 조회 방식, 홈 요약 응답을 정한다.
-6. JWT+Google OAuth의 회원가입·토큰 전달·refresh·logout 계약을 정한다.
-7. Dev-Schedule의 `/api/records`, `/api/persons` 제안과 본 명세의 `/api/care-recipients/{id}/records` 경로 중 어떤 경로를 유지할지 확인한다.
-8. 최신 Wireframe의 식별번호 표시, 선택 종료일, 배정 알림, 기록 요청 수신자 규칙을 데이터 응답·검증에 반영한다.
-
-## 구현 상태 (2026-10-09)
-
-- 구현됨: 기록 월/일 목록, 오늘 목록, 기록 생성. H2 기반 통합 테스트가 있다.
-- 라우트만 있고 미구현: auth, user, care-recipient, care-info 조회/수정 stub; record PATCH/DELETE는 `501 NOT_IMPLEMENTED`.
-- 프론트 코드 연결: 기록 생성·월별 목록·오늘 기록. 화면 대부분은 아직 mock/static UI이며 이 문서의 후속 흐름을 구현한 상태가 아니다.
+- 정보 요청 상태 `SUBMITTED → FORWARDED → ANSWERED → CLOSED`
+- 응답 기록 저장 시 해당 기록 요청 `COMPLETED`
 
 ## 변경 이력
 
 | 날짜 | 내용 | 작성자 |
 |------|------|--------|
 | 2026-10-08 | 최초 API 경로·응답 초안 | |
-| 2026-10-09 | User-Flow·Wireframe 기준 화면/API 매핑, 계약·초안·미결 구분 | |
+| 2026-10-09 | PRD·User-Flow·Wireframe 기준 API v1 입력·출력 계약 정리 | Codex |
