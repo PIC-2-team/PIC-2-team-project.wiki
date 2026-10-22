@@ -58,6 +58,7 @@
 | `GET` | `/api/users/me` | 없음 | 사용자 응답 |
 | `PATCH` | `/api/users/me` | `name`(1~50자), `phone`(E.164) 중 하나 이상 | 사용자 응답 |
 | `PATCH` | `/api/users/me/password` | 필수 `currentPassword`, `newPassword`(10~72자) | `changed=true`, 이메일 가입 계정만 |
+| `DELETE` | `/api/users/me` | 없음 | `deletedAt`, 소유 당사자·기록 파기 정책 적용, 활성 세션 즉시 만료 |
 | `GET` | `/api/users/me/notification-settings` | 없음 | 알림 설정 응답 |
 | `PUT` | `/api/users/me/notification-settings` | 알림 설정 여섯 boolean 모두 필수, 전체 교체 | 알림 설정 응답 |
 
@@ -79,9 +80,11 @@
 | `GET` | `/api/organizations/me/members` | 선택 `query`(이름·공개 번호), `page`, `pageSize` | 회원 응답 목록, 기관만 |
 | `PATCH` | `/api/organizations/me/members/{memberId}` | 필수 `status=ACTIVE` 또는 `INACTIVE` | 회원 응답, 기관만, `INACTIVE`면 진행 중 배정 종료 |
 | `POST` | `/api/organizations/me/recipient-links` | 필수 `careRecipientNumber` | `201` 기관 연결 요청 응답, `status=PENDING`, 기관만, 이미 연결됐으면 `409` |
+| `GET` | `/api/organizations/me/link-requests` | 선택 `status`, `page`, `pageSize` | 기관 연결 요청 응답 목록, 기관만 |
 | `GET` | `/api/care-recipients/{careRecipientId}/organization-link-requests` | 선택 `status` | 기관 연결 요청 응답 배열, 주 보호자만 |
 | `POST` | `/api/care-recipients/{careRecipientId}/organization-link-requests/{requestId}/accept` | 없음 | 기관 연결 요청 응답, `status=ACCEPTED`, 주 보호자만 |
 | `POST` | `/api/care-recipients/{careRecipientId}/organization-link-requests/{requestId}/reject` | 없음 | 기관 연결 요청 응답, `status=REJECTED`, 주 보호자만 |
+| `DELETE` | `/api/care-recipients/{careRecipientId}/organization-link-requests/{linkId}` | 없음 | `unlinked=true`, 주 보호자만, 연결 해제 시 해당 기관 지원사 배정 전체 종료 |
 | `POST` | `/api/care-recipients/{careRecipientId}/institution-transfer` | 필수 `organizationCode` | `careRecipientId`, `organization`(`id/name/organizationCode`), 주 보호자만, 기존 배정 종료 |
 | `GET` | `/api/care-recipients/{careRecipientId}/assignments` | 선택 `activeOnly`, `page`, `pageSize` | 배정 응답 목록 |
 | `POST` | `/api/organizations/me/assignments` | 필수 `Idempotency-Key`, `careRecipientId`, `supportWorkerId`, `startDate`<br>선택 `endDate`, `notify` 기본 `true` | `201` 배정 응답, 기관만, 기간 중복 `409` |
@@ -119,6 +122,7 @@
 | `PATCH` | `/api/care-recipients/{careRecipientId}/records/{recordId}/pin` | 필수 `pinned` boolean | 기록 응답, 보호자·활성 세컨드 보호자만 |
 | `POST` | `/api/care-recipients/{careRecipientId}/records/{recordId}/suggestions` | 필수 `content`, 선택 `category`, `reason` | `201` 수정 제안 응답, `status=PENDING`, 지원사·기관만 |
 | `GET` | `/api/care-recipients/{careRecipientId}/record-suggestions` | 선택 `status` 기본 `PENDING`, `page`, `pageSize` | 수정 제안 응답 목록, 보호자·활성 세컨드 보호자만 |
+| `GET` | `/api/record-suggestions/mine` | 선택 `status`, `page`, `pageSize` | 수정 제안 응답 목록, 지원사만 (본인이 제출한 제안 이력) |
 | `POST` | `/api/care-recipients/{careRecipientId}/record-suggestions/{suggestionId}/decision` | 필수 `decision=APPROVE` 또는 `REJECT` | 수정 제안 응답, `status=APPROVED/REJECTED`, 원본 변경 시 `409` |
 | `POST` | `/api/care-recipients/{careRecipientId}/records/{recordId}/forward-to-guardian` | 없음 | `recordId`, `forwardedAt`, `notificationId`, 기관만, 도전행동 기록만, 중복 전달 `409` |
 
@@ -168,6 +172,7 @@
 | `GET` | `/api/record-requests` | 선택 `status`, `page`, `pageSize` | 기록 요청 응답 목록, 수신 지원사만 |
 | `POST` | `/api/record-requests/{requestId}/cancel` | 없음 | 기록 요청 응답, `status=CANCELLED`, 요청 기관만·`OPEN` 상태만 |
 | `GET` | `/api/notifications` | 선택 `read`, `page`, `pageSize` | 알림 응답 목록, 본인만 |
+| `GET` | `/api/notifications/unread-count` | 없음 | `count` (미확인 알림 수 정수), 본인만 |
 | `PATCH` | `/api/notifications/{notificationId}` | 필수 `read` boolean | 알림 응답, 본인만 |
 | `GET` | `/api/care-recipients/{careRecipientId}/access-logs` | 선택 `page`, `pageSize` | 접근 이력 응답 목록, 보호자·활성 세컨드 보호자만 |
 
@@ -191,3 +196,4 @@
 |------|------|--------|
 | 2026-10-08 | 최초 API 경로·응답 초안 | |
 | 2026-10-09 | PRD·User-Flow·Wireframe 기준 API v1 입력·출력 계약 정리 | Codex |
+| 2026-10-22 | 누락 엔드포인트 5개 추가: `DELETE /api/users/me`, `GET /api/organizations/me/link-requests`, `DELETE .../organization-link-requests/{linkId}`, `GET /api/record-suggestions/mine`, `GET /api/notifications/unread-count` | Claude Code |

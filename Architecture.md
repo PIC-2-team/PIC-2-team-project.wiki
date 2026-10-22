@@ -120,6 +120,6 @@ PIC-2-team-project/
 | 항목 | 결정 | 근거 |
 |------|------|------|
 | FE 배포 환경 | Vercel Hobby (MVP), 상업화 시 Vercel Pro 또는 Cloudflare Pages | ADR-001 |
-| BE 배포 환경 | **미정** — 클라우드 배포 환경 선정 필요 | — |
+| BE 배포 환경 | Railway (프로덕션 운영 중) | — |
 | 인증 토큰 저장 방식 | access token: Bearer 헤더, refresh token: HttpOnly Secure cookie + DB 테이블 | ADR-004 |
 | 파일 업로드 스토리지 | AWS S3 (서버 프록시 업로드, Presigned URL 다운로드) | ADR-004 |
