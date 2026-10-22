@@ -58,7 +58,7 @@
 | `GET` | `/api/users/me` | 없음 | 사용자 응답 |
 | `PATCH` | `/api/users/me` | `name`(1~50자), `phone`(E.164) 중 하나 이상 | 사용자 응답 |
 | `PATCH` | `/api/users/me/password` | 필수 `currentPassword`, `newPassword`(10~72자) | `changed=true`, 이메일 가입 계정만 |
-| `DELETE` | `/api/users/me` | 없음 | `deletedAt`, 소유 당사자·기록 파기 정책 적용, 활성 세션 즉시 만료 |
+| `DELETE` | `/api/users/me` | 없음 | `deletedAt`, 활성 세션 즉시 만료. 보호자가 유일 보호자인 당사자가 있으면 탈퇴 전 이관·삭제 선택 필수(`409`로 차단) — ADR-012 참고 |
 | `GET` | `/api/users/me/notification-settings` | 없음 | 알림 설정 응답 |
 | `PUT` | `/api/users/me/notification-settings` | 알림 설정 여섯 boolean 모두 필수, 전체 교체 | 알림 설정 응답 |
 
@@ -84,7 +84,7 @@
 | `GET` | `/api/care-recipients/{careRecipientId}/organization-link-requests` | 선택 `status` | 기관 연결 요청 응답 배열, 주 보호자만 |
 | `POST` | `/api/care-recipients/{careRecipientId}/organization-link-requests/{requestId}/accept` | 없음 | 기관 연결 요청 응답, `status=ACCEPTED`, 주 보호자만 |
 | `POST` | `/api/care-recipients/{careRecipientId}/organization-link-requests/{requestId}/reject` | 없음 | 기관 연결 요청 응답, `status=REJECTED`, 주 보호자만 |
-| `DELETE` | `/api/care-recipients/{careRecipientId}/organization-link-requests/{linkId}` | 없음 | `unlinked=true`, 주 보호자만, 연결 해제 시 해당 기관 지원사 배정 전체 종료 |
+| `DELETE` | `/api/care-recipients/{careRecipientId}/organization-link-requests/{linkId}` | 없음 | `unlinked=true`, 주 보호자만, 연결 해제 시 해당 기관 지원사 배정 전체 종료·미완료 정보 요청 `CLOSED`·기록 요청 `CANCELLED` |
 | `POST` | `/api/care-recipients/{careRecipientId}/institution-transfer` | 필수 `organizationCode` | `careRecipientId`, `organization`(`id/name/organizationCode`), 주 보호자만, 기존 배정 종료 |
 | `GET` | `/api/care-recipients/{careRecipientId}/assignments` | 선택 `activeOnly`, `page`, `pageSize` | 배정 응답 목록 |
 | `POST` | `/api/organizations/me/assignments` | 필수 `Idempotency-Key`, `careRecipientId`, `supportWorkerId`, `startDate`<br>선택 `endDate`, `notify` 기본 `true` | `201` 배정 응답, 기관만, 기간 중복 `409` |
@@ -122,7 +122,7 @@
 | `PATCH` | `/api/care-recipients/{careRecipientId}/records/{recordId}/pin` | 필수 `pinned` boolean | 기록 응답, 보호자·활성 세컨드 보호자만 |
 | `POST` | `/api/care-recipients/{careRecipientId}/records/{recordId}/suggestions` | 필수 `content`, 선택 `category`, `reason` | `201` 수정 제안 응답, `status=PENDING`, 지원사·기관만 |
 | `GET` | `/api/care-recipients/{careRecipientId}/record-suggestions` | 선택 `status` 기본 `PENDING`, `page`, `pageSize` | 수정 제안 응답 목록, 보호자·활성 세컨드 보호자만 |
-| `GET` | `/api/record-suggestions/mine` | 선택 `status`, `page`, `pageSize` | 수정 제안 응답 목록, 지원사만 (본인이 제출한 제안 이력) |
+| `GET` | `/api/record-suggestions/mine` | 선택 `careRecipientId`, `status`, `page`, `pageSize` | 수정 제안 응답 목록, 지원사만 (본인이 제출한 제안 이력) |
 | `POST` | `/api/care-recipients/{careRecipientId}/record-suggestions/{suggestionId}/decision` | 필수 `decision=APPROVE` 또는 `REJECT` | 수정 제안 응답, `status=APPROVED/REJECTED`, 원본 변경 시 `409` |
 | `POST` | `/api/care-recipients/{careRecipientId}/records/{recordId}/forward-to-guardian` | 없음 | `recordId`, `forwardedAt`, `notificationId`, 기관만, 도전행동 기록만, 중복 전달 `409` |
 
@@ -184,11 +184,42 @@
 | 접근 이력 응답 | `actor`(`id/name/role`), `action`, `resourceType`, `resourceId`, `occurredAt` |
 | 정보 요청 상태 | `SUBMITTED`, `FORWARDED`, `ANSWERED`, `CLOSED` |
 | 기록 요청 상태 | `OPEN`, `COMPLETED`, `CANCELLED` |
-| 알림 유형 | `RECORD_CREATED`, `RECORD_UPDATED`, `ASSIGNMENT_CHANGED`, `SUGGESTION_RECEIVED`, `SUGGESTION_DECIDED`, `INFORMATION_REQUEST_RECEIVED`, `RECORD_REQUEST_RECEIVED`, `RECORD_FORWARDED`, `ORGANIZATION_LINK_REQUESTED` |
+| 알림 유형 | `RECORD_CREATED`, `RECORD_UPDATED`, `ASSIGNMENT_CHANGED`, `SUGGESTION_RECEIVED`, `SUGGESTION_DECIDED`, `INFORMATION_REQUEST_RECEIVED`, `INFORMATION_REQUEST_REPLIED`, `RECORD_REQUEST_RECEIVED`, `RECORD_REQUEST_COMPLETED`, `RECORD_FORWARDED`, `ORGANIZATION_LINK_REQUESTED`, `ORGANIZATION_LINK_ACCEPTED`, `ORGANIZATION_LINK_REJECTED` |
 | 접근 동작 | `READ`, `CREATE`, `UPDATE`, `DELETE` |
 
 - 정보 요청 상태 `SUBMITTED → FORWARDED → ANSWERED → CLOSED`
 - 응답 기록 저장 시 해당 기록 요청 `COMPLETED`
+
+## 어드민
+
+> 모든 엔드포인트는 `ADMIN` 역할 전용. 일반 사용자 접근 시 `403`.
+
+| Method | Endpoint | 입력 | 출력 `data` |
+|--------|----------|------|-------------|
+| `GET` | `/api/admin/stats` | 없음 | `totalUsers`, `guardians`, `supportWorkers`, `institutions`, `totalOrganizations`, `totalCareRecipients`, `totalRecords` |
+| `GET` | `/api/admin/users` | 선택 `role`, `organizationId`, `page`, `size` | 사용자 요약 응답 목록 |
+| `POST` | `/api/admin/users` | 필수 `name`, `email`, `password`(6자 이상), `role`<br>선택 `phone`, `organizationId` | `201` 사용자 요약 응답 |
+| `PATCH` | `/api/admin/users/{id}` | 필수 `name`, `email`, `role`<br>선택 `phone`, `organizationId` | 사용자 요약 응답 |
+| `DELETE` | `/api/admin/users/{id}` | 없음 | `null` (`204`), 본인 계정 삭제 불가 |
+| `GET` | `/api/admin/users/{id}/records` | 없음 | 기록 요약 응답 목록 |
+| `GET` | `/api/admin/organizations` | 없음 | 기관 어드민 응답 목록 |
+| `POST` | `/api/admin/organizations` | 필수 `name`<br>선택 `ownerId` | `201` 기관 어드민 응답, 6자리 `organizationCode` 자동 발급 |
+| `PATCH` | `/api/admin/organizations/{id}` | 필수 `name` | 기관 어드민 응답 |
+| `DELETE` | `/api/admin/organizations/{id}` | 없음 | `null` (`204`) |
+| `GET` | `/api/admin/organizations/{id}/records` | 없음 | 기록 요약 응답 목록 |
+| `GET` | `/api/admin/care-recipients` | 선택 `search`(이름·공개 번호) | 당사자 어드민 응답 목록 |
+| `POST` | `/api/admin/care-recipients` | 필수 `name`(1~50자), `birthDate`, `disabilityTypes`(1~3개)<br>선택 `gender`, `disabilityGrade`, `otherDisabilityType`, `guardianId` | `201` 당사자 어드민 응답, `careRecipientNumber` 자동 발급 |
+
+| 응답 | `data` 필드 |
+|------|-------------|
+| 사용자 요약 응답 | `id`, `name`, `email`, `role`, `phone`, `publicCode`, `organizationId` |
+| 기관 어드민 응답 | `id`, `name`, `organizationCode`, `ownerId`, `ownerName`, `createdAt` |
+| 당사자 어드민 응답 | `id`, `careRecipientNumber`, `name`, `birthDate`, `gender`, `disabilityTypes`, `disabilityGrade`, `otherDisabilityType`, `guardianName`, `guardianEmail`, `organizationName`, `createdAt` |
+| 기록 요약 응답 | (AdminRecordSummaryResponse — 상세 필드는 Swagger 참고) |
+
+- `careRecipientNumber`(`P-XXXXXXXX`)는 어드민 또는 보호자 직접 등록 시 자동 발급. 기관이 연결 요청(`POST /api/organizations/me/recipient-links`) 시 이 번호를 보호자로부터 전달받아 입력함.
+
+---
 
 ## 변경 이력
 
@@ -196,4 +227,4 @@
 |------|------|--------|
 | 2026-10-08 | 최초 API 경로·응답 초안 | |
 | 2026-10-09 | PRD·User-Flow·Wireframe 기준 API v1 입력·출력 계약 정리 | Codex |
-| 2026-10-22 | 누락 엔드포인트 5개 추가: `DELETE /api/users/me`, `GET /api/organizations/me/link-requests`, `DELETE .../organization-link-requests/{linkId}`, `GET /api/record-suggestions/mine`, `GET /api/notifications/unread-count` | Claude Code |
+| 2026-10-22 | 누락 엔드포인트 5개 추가, 어드민 섹션 추가, 알림 타입 3개 추가(`INFORMATION_REQUEST_REPLIED`, `RECORD_REQUEST_COMPLETED`, `ORGANIZATION_LINK_ACCEPTED/REJECTED`), `DELETE .../organization-link-requests/{linkId}` 사이드이펙트 보완, `GET /api/record-suggestions/mine` careRecipientId 필터 추가 | Claude Code |
